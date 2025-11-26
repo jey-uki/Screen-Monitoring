@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     }
 
     const token = generateToken({
-      userId: user.id,
+      userId: user._id.toString(),
       email: user.email,
       role: user.role,
     });
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       token,
       user: {
-        id: user.id,
+        id: user._id.toString(),
         email: user.email,
         role: user.role,
       },

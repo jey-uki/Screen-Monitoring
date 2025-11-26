@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/db';
-import { sessions, sessionLogs } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import connectDB from '@/db';
+import { Session } from '@/db/models/Session';
+import { SessionLog } from '@/db/models/SessionLog';
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,22 +12,20 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    await connectDB();
+
     if (userRole === 'lecturer') {
       // Get all sessions created by this lecturer
-      const lecturerSessions = await db
-        .select()
-        .from(sessions)
-        .where(eq(sessions.lecturerId, userId))
-        .orderBy(sessions.createdAt);
+      const lecturerSessions = await Session.find({ lecturerId: userId })
+        .sort({ createdAt: -1 })
+        .lean();
 
       return NextResponse.json({ sessions: lecturerSessions });
     } else {
       // Get all active sessions for students
-      const activeSessions = await db
-        .select()
-        .from(sessions)
-        .where(eq(sessions.status, 'active'))
-        .orderBy(sessions.createdAt);
+      const activeSessions = await Session.find({ status: 'active' })
+        .sort({ createdAt: -1 })
+        .lean();
 
       return NextResponse.json({ sessions: activeSessions });
     }
@@ -62,23 +60,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const [newSession] = await db
-      .insert(sessions)
-      .values({
-        lecturerId: userId,
-        name,
-        status: 'active',
-      })
-      .returning();
+    await connectDB();
+
+    const newSession = await Session.create({
+      lecturerId: userId,
+      name,
+      status: 'active',
+    });
 
     // Log session creation
-    await db.insert(sessionLogs).values({
-      sessionId: newSession.id,
+    await SessionLog.create({
+      sessionId: newSession._id,
       action: 'session_started',
       metadata: { lecturerId: userId, sessionName: name },
     });
 
-    return NextResponse.json({ session: newSession }, { status: 201 });
+    return NextResponse.json({ session: newSession.toObject() }, { status: 201 });
   } catch (error) {
     console.error('Error creating session:', error);
     return NextResponse.json(

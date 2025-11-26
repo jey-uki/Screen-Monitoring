@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/db';
-import { sessions, sessionLogs, studentConsents } from '@/db/schema';
-import { eq, and } from 'drizzle-orm';
+import connectDB from '@/db';
+import { Session } from '@/db/models/Session';
+import { SessionLog } from '@/db/models/SessionLog';
+import { StudentConsent } from '@/db/models/StudentConsent';
 
 export async function GET(
   request: NextRequest,
@@ -9,28 +10,24 @@ export async function GET(
 ) {
   try {
     const { sessionId } = params;
-    const [session] = await db
-      .select()
-      .from(sessions)
-      .where(eq(sessions.id, sessionId))
-      .limit(1);
+    await connectDB();
+
+    const session = await Session.findById(sessionId).lean();
 
     if (!session) {
       return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
     // Get consents for this session
-    const consents = await db
-      .select()
-      .from(studentConsents)
-      .where(eq(studentConsents.sessionId, sessionId));
+    const consents = await StudentConsent.find({ sessionId })
+      .lean()
+      .exec();
 
     // Get logs for this session
-    const logs = await db
-      .select()
-      .from(sessionLogs)
-      .where(eq(sessionLogs.sessionId, sessionId))
-      .orderBy(sessionLogs.timestamp);
+    const logs = await SessionLog.find({ sessionId })
+      .sort({ timestamp: -1 })
+      .lean()
+      .exec();
 
     return NextResponse.json({
       session,
@@ -62,18 +59,16 @@ export async function PATCH(
     const body = await request.json();
     const { status } = body;
 
+    await connectDB();
+
     // Check if user is the lecturer for this session
-    const [session] = await db
-      .select()
-      .from(sessions)
-      .where(eq(sessions.id, sessionId))
-      .limit(1);
+    const session = await Session.findById(sessionId);
 
     if (!session) {
       return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
-    if (session.lecturerId !== userId && userRole !== 'lecturer') {
+    if (session.lecturerId.toString() !== userId && userRole !== 'lecturer') {
       return NextResponse.json(
         { error: 'Only the session lecturer can update it' },
         { status: 403 }
@@ -81,30 +76,19 @@ export async function PATCH(
     }
 
     if (status === 'ended') {
-      await db
-        .update(sessions)
-        .set({
-          status: 'ended',
-          endTime: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(sessions.id, sessionId));
+      session.status = 'ended';
+      session.endTime = new Date();
+      await session.save();
 
       // Log session end
-      await db.insert(sessionLogs).values({
+      await SessionLog.create({
         sessionId,
         action: 'session_ended',
         metadata: { lecturerId: userId },
       });
     }
 
-    const [updatedSession] = await db
-      .select()
-      .from(sessions)
-      .where(eq(sessions.id, sessionId))
-      .limit(1);
-
-    return NextResponse.json({ session: updatedSession });
+    return NextResponse.json({ session: session.toObject() });
   } catch (error) {
     console.error('Error updating session:', error);
     return NextResponse.json(

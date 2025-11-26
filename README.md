@@ -6,7 +6,7 @@ A real-time screen monitoring system for academic assignments, allowing lecturer
 
 - **Student Module**: Accept screen-sharing requests, share full screen or browser tab, stop sharing at any time
 - **Lecturer Module**: Dashboard with grid view of all active student screens, click to enlarge, real-time updates
-- **Backend**: RESTful API with PostgreSQL database using Drizzle ORM
+- **Backend**: RESTful API with MongoDB database using Mongoose
 - **Real-time Communication**: WebRTC for screen sharing with WebSocket signaling
 - **Security**: Explicit consent required, encrypted transmission, GDPR/FERPA compliance considerations
 
@@ -14,14 +14,14 @@ A real-time screen monitoring system for academic assignments, allowing lecturer
 
 - **Frontend**: Next.js 16 with React 18
 - **Backend**: Next.js API Routes
-- **Database**: PostgreSQL with Drizzle ORM
+- **Database**: MongoDB with Mongoose
 - **Real-time**: WebRTC (with STUN/TURN servers) + Socket.io for signaling
 - **Styling**: Tailwind CSS
 
 ## Prerequisites
 
 - Node.js 18+ and npm/yarn
-- PostgreSQL database
+- MongoDB database (local or MongoDB Atlas)
 - Modern browser with WebRTC support
 
 ## Installation
@@ -40,20 +40,18 @@ A real-time screen monitoring system for academic assignments, allowing lecturer
    
    Edit `.env.local` and configure:
    ```env
-   DATABASE_URL=postgresql://user:password@localhost:5432/screen_monitoring
+   MONGODB_URI=mongodb://localhost:27017/screen_monitoring
+   # Or for MongoDB Atlas:
+   # MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/screen_monitoring
    JWT_SECRET=your-secret-key-change-in-production
    NEXT_PUBLIC_APP_URL=http://localhost:3000
    NEXT_PUBLIC_STUN_SERVER=stun:stun.l.google.com:19302
    ```
 
 4. **Set up the database**:
-   ```bash
-   # Generate migration files
-   npm run db:generate
-   
-   # Push schema to database
-   npm run db:push
-   ```
+   - For local MongoDB: Ensure MongoDB is running on your machine
+   - For MongoDB Atlas: Create a cluster and get your connection string
+   - The database and collections will be created automatically on first use
 
 5. **Run the development server**:
    
@@ -116,21 +114,14 @@ A real-time screen monitoring system for academic assignments, allowing lecturer
 
 ## Development
 
-### Database Migrations
+### Database Management
 
-```bash
-# Generate migration files from schema changes
-npm run db:generate
+MongoDB with Mongoose automatically handles schema creation. Collections are created automatically when first used.
 
-# Apply migrations
-npm run db:migrate
-
-# Push schema directly (development only)
-npm run db:push
-
-# Open Drizzle Studio (database GUI)
-npm run db:studio
-```
+For database management, you can use:
+- **MongoDB Compass**: GUI for local MongoDB
+- **MongoDB Atlas**: Web interface for cloud MongoDB
+- **MongoDB Shell (mongosh)**: Command-line interface
 
 ### Project Structure
 
@@ -140,11 +131,12 @@ npm run db:studio
 │   ├── lecturer/           # Lecturer pages
 │   ├── student/            # Student pages
 │   └── page.tsx            # Home/login page
-├── db/                     # Database schema and connection
+├── db/                     # Database models and connection
+│   ├── models/             # Mongoose models (User, Session, etc.)
+│   └── index.ts            # MongoDB connection
 ├── hooks/                  # React hooks (useWebRTC)
 ├── lib/                    # Utilities (auth, API, WebRTC, signaling)
-├── server.js               # Custom server with Socket.io
-└── drizzle.config.ts       # Drizzle ORM configuration
+└── server.js               # Custom server with Socket.io
 ```
 
 ## Production Deployment
@@ -152,7 +144,7 @@ npm run db:studio
 1. **Set strong JWT_SECRET** in production environment
 2. **Configure proper STUN/TURN servers** for WebRTC (especially for NAT traversal)
 3. **Set up HTTPS** (required for WebRTC in production)
-4. **Configure database connection pooling**
+4. **Configure MongoDB connection** (use MongoDB Atlas for production with connection pooling)
 5. **Set up proper CORS** policies
 6. **Use environment-specific variables**
 7. **Enable database backups**

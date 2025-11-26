@@ -1,8 +1,7 @@
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import { db } from '@/db';
-import { users } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import connectDB from '@/db';
+import { User } from '@/db/models/User';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret-change-in-production';
 
@@ -33,12 +32,12 @@ export function verifyToken(token: string): JWTPayload | null {
 }
 
 export async function getUserByEmail(email: string) {
-  const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-  return user;
+  await connectDB();
+  return await User.findOne({ email: email.toLowerCase() });
 }
 
 export async function getUserById(id: string) {
-  const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
-  return user;
+  await connectDB();
+  return await User.findById(id);
 }
 

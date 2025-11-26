@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/db';
-import { studentConsents, sessionLogs } from '@/db/schema';
-import { eq, and } from 'drizzle-orm';
+import connectDB from '@/db';
+import { StudentConsent } from '@/db/models/StudentConsent';
+import { SessionLog } from '@/db/models/SessionLog';
 
 export async function POST(
   request: NextRequest,
@@ -33,60 +33,52 @@ export async function POST(
       );
     }
 
+    await connectDB();
+
     // Check if consent already exists
-    const [existingConsent] = await db
-      .select()
-      .from(studentConsents)
-      .where(
-        and(
-          eq(studentConsents.sessionId, sessionId),
-          eq(studentConsents.studentId, userId)
-        )
-      )
-      .limit(1);
+    const existingConsent = await StudentConsent.findOne({
+      sessionId,
+      studentId: userId,
+    });
 
     if (existingConsent) {
       // Update existing consent
-      const [updatedConsent] = await db
-        .update(studentConsents)
-        .set({
-          consented,
-          consentedAt: consented ? new Date() : undefined,
-          revokedAt: consented ? undefined : new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(studentConsents.id, existingConsent.id))
-        .returning();
+      existingConsent.consented = consented;
+      if (consented) {
+        existingConsent.consentedAt = new Date();
+        existingConsent.revokedAt = undefined;
+      } else {
+        existingConsent.revokedAt = new Date();
+        existingConsent.consentedAt = undefined;
+      }
+      await existingConsent.save();
 
       // Log consent action
-      await db.insert(sessionLogs).values({
+      await SessionLog.create({
         sessionId,
         studentId: userId,
         action: consented ? 'consent_given' : 'consent_revoked',
         metadata: { previousConsent: existingConsent.consented },
       });
 
-      return NextResponse.json({ consent: updatedConsent });
+      return NextResponse.json({ consent: existingConsent.toObject() });
     } else {
       // Create new consent
-      const [newConsent] = await db
-        .insert(studentConsents)
-        .values({
-          sessionId,
-          studentId: userId,
-          consented,
-          consentedAt: consented ? new Date() : undefined,
-        })
-        .returning();
+      const newConsent = await StudentConsent.create({
+        sessionId,
+        studentId: userId,
+        consented,
+        consentedAt: consented ? new Date() : undefined,
+      });
 
       // Log consent action
-      await db.insert(sessionLogs).values({
+      await SessionLog.create({
         sessionId,
         studentId: userId,
         action: consented ? 'consent_given' : 'consent_revoked',
       });
 
-      return NextResponse.json({ consent: newConsent }, { status: 201 });
+      return NextResponse.json({ consent: newConsent.toObject() }, { status: 201 });
     }
   } catch (error) {
     console.error('Error updating consent:', error);

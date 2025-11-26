@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/db';
-import { users } from '@/db/schema';
+import connectDB from '@/db';
+import { User } from '@/db/models/User';
 import { hashPassword, generateToken } from '@/lib/auth';
-import { eq } from 'drizzle-orm';
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,9 +22,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    await connectDB();
+
     // Check if user already exists
-    const existingUser = await db.select().from(users).where(eq(users.email, email)).limit(1);
-    if (existingUser.length > 0) {
+    const existingUser = await User.findOne({ email: email.toLowerCase() });
+    if (existingUser) {
       return NextResponse.json(
         { error: 'User with this email already exists' },
         { status: 409 }
@@ -34,17 +35,14 @@ export async function POST(request: NextRequest) {
 
     // Create user
     const passwordHash = await hashPassword(password);
-    const [newUser] = await db
-      .insert(users)
-      .values({
-        email,
-        role,
-        passwordHash,
-      })
-      .returning();
+    const newUser = await User.create({
+      email: email.toLowerCase(),
+      role,
+      passwordHash,
+    });
 
     const token = generateToken({
-      userId: newUser.id,
+      userId: newUser._id.toString(),
       email: newUser.email,
       role: newUser.role,
     });
@@ -52,7 +50,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       token,
       user: {
-        id: newUser.id,
+        id: newUser._id.toString(),
         email: newUser.email,
         role: newUser.role,
       },
